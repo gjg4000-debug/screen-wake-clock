@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Screen Wake Clock</title>
+<meta name="description" content="A full-screen clock that keeps the screen awake while open. Analog, cuckoo chalet or digital styles, optional years counter and speed readout. Settings are saved in each browser.">
+<style>
+:root{--bg:#000;--ink:#d9d4c3;--lume:#cfe9d8;--accent:#c9a24b;--dim:#6b6a63;--panel:#111;--line:#2a2a2a}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:-apple-system,system-ui,Helvetica,Arial,sans-serif;-webkit-user-select:none;user-select:none;overflow:hidden;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));box-sizing:border-box}
+#top{width:100%;text-align:center;min-height:90px}
+#titleOut{font-family:Georgia,serif;font-size:clamp(14px,2.6vw,22px);letter-spacing:.2em;text-transform:uppercase;color:var(--accent);text-wrap:balance}
+#counters{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:6px}
+.cnt b{font-size:clamp(30px,6vw,56px);font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.cnt i{font-style:normal;font-size:clamp(11px,2vw,16px);letter-spacing:.18em;text-transform:uppercase;color:#fff;margin-left:10px}
+#center{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;width:100%}
+#faceWrap{position:relative;width:min(90vw,70vh,560px);display:flex;flex-direction:column;align-items:center}
+#clock{width:100%;height:auto;aspect-ratio:1}
+/* Cuckoo: the house is the frame, the clock sits on its front wall. */
+#faceWrap.cuckoo{width:auto;height:min(80vh,135vw);aspect-ratio:400/620;display:block}
+#faceWrap.cuckoo #chalet{position:absolute;left:0;top:0;width:100%;height:100%}
+#faceWrap.cuckoo #clock{position:absolute;left:50%;top:48.4%;width:60%;transform:translate(-50%,-50%)}
+#digital{font-family:Georgia,serif;font-size:clamp(56px,14vw,180px);font-variant-numeric:tabular-nums;color:var(--accent);line-height:1}
+#bird{opacity:0}
+#bird.pop{animation:pop 4s ease-in-out}
+@keyframes pop{0%{opacity:0;transform:translateY(0)}10%{opacity:1;transform:translateY(-6px)}30%{opacity:1;transform:translateY(-22px)}70%{opacity:1;transform:translateY(-22px)}90%{opacity:0;transform:translateY(0)}100%{opacity:0;transform:translateY(0)}}
+#ticker{width:100%;overflow:hidden;white-space:nowrap;font-size:clamp(15px,2.6vw,24px);font-weight:600;letter-spacing:.08em;color:#fff}
+#ticker span{display:inline-block;padding-left:100%;animation:tick 20s linear infinite}
+@keyframes tick{to{transform:translateX(-100%)}}
+#bottom{width:100%;text-align:center;min-height:70px;display:flex;flex-direction:column;align-items:center;gap:6px}
+#speed{font-family:ui-monospace,Menlo,monospace;font-size:clamp(14px,2.4vw,20px);color:var(--lume)}
+#footerOut{font-size:clamp(13px,2vw,18px);font-weight:600;letter-spacing:.06em;color:#cfd6da;white-space:pre-line;line-height:1.3}
+#status{font-size:14px;color:#aaa;min-height:1.2em;max-width:340px}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:rgba(0,0,0,.88);z-index:5}
+#start button{font:inherit;font-size:20px;letter-spacing:.2em;padding:16px 38px;border-radius:40px;border:1.5px solid var(--accent);background:transparent;color:var(--accent);cursor:pointer}
+#start p{max-width:300px;text-align:center;color:var(--dim);font-size:14px;line-height:1.45;margin:0}
+.menu-btn{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;z-index:6;width:44px;height:44px;border:1px solid var(--line);border-radius:8px;background:rgba(0,0,0,.6);color:var(--accent);font-size:22px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+.panel-wrap{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;z-index:10;overflow-y:auto}
+.panel-wrap.open{display:block}
+.panel{background:var(--panel);color:#eee;max-width:520px;margin:40px auto;padding:20px;border:1px solid var(--line);border-radius:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px}
+.panel h2{font-size:18px;margin:0;letter-spacing:.08em;color:var(--accent)}
+.panel fieldset{border:1px solid var(--line);border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.panel legend{font-size:13px;color:#aaa;padding:0 4px}
+.row{display:flex;flex-direction:column;gap:4px;font-size:14px}
+.row.inline{flex-direction:row;align-items:center;justify-content:space-between}
+.panel input[type=text],.panel input[type=date],.panel select{background:#000;color:#eee;border:1px solid #444;border-radius:6px;padding:8px;font:inherit;font-size:15px;width:100%;box-sizing:border-box}
+.panel .actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.panel .actions button{font:inherit;padding:10px 18px;border-radius:6px;border:1px solid #555;background:#1c1c1c;color:#eee;cursor:pointer}
+.panel .actions button.primary{background:var(--accent);color:#000;border-color:var(--accent)}
+.panel .actions button.small{padding:8px 14px;font-size:14px}
+.note{font-size:13px;color:#aaa;margin:0}
+</style>
+</head>
+<body>
+
+<button class="menu-btn" id="menuBtn" aria-label="Open settings" aria-expanded="false">&#9776;</button>
+
+<div id="stage">
+  <div id="top">
+    <div id="titleOut"></div>
+    <div id="counters">
+      <div class="cnt hidden" id="cUp"><b id="cUpNum"></b><i id="cUpLbl"></i></div>
+      <div class="cnt hidden" id="cDown"><b id="cDownNum"></b><i id="cDownLbl"></i></div>
+    </div>
+  </div>
+
+  <div id="center">
+    <div id="digital" class="hidden"></div>
+    <div id="faceWrap">
+      <svg id="chalet" class="hidden" viewBox="-200 -200 400 620" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Cuckoo chalet">
+        <!-- steep shingled roof -->
+        <path d="M-196 -20 L0 -190 L196 -20 Z" fill="#5a3216" stroke="#2a1608" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M-180 -28 L0 -178 L180 -28" fill="none" stroke="#7a4a22" stroke-width="2" stroke-dasharray="7 5"/>
+        <path d="M-50 -150 Q0 -164 50 -150" fill="none" stroke="#c49a5a" stroke-width="3"/>
+        <path d="M-196 -20 H196" stroke="#2a1608" stroke-width="8"/>
+        <!-- bird door in the gable -->
+        <rect x="-22" y="-132" width="44" height="40" rx="5" fill="#2a1608" stroke="#c49a5a" stroke-width="4"/>
+        <!-- carved wooden walls -->
+        <rect x="-160" y="-20" width="320" height="290" fill="#9a6532" stroke="#3a2110" stroke-width="4"/>
+        <path d="M-160 20 H160 M-160 60 H160 M-160 100 H160 M-160 140 H160 M-160 180 H160 M-160 220 H160 M-160 260 H160" stroke="#6b4424" stroke-width="2"/>
+        <!-- bird -->
+        <g transform="translate(0,-108)">
+          <g id="bird" class="bird">
+            <ellipse cx="0" cy="12" rx="9" ry="7" fill="#d9a441" stroke="#6b4a14" stroke-width="1.2"/>
+            <circle cx="0" cy="2" r="5.5" fill="#d9a441" stroke="#6b4a14" stroke-width="1.2"/>
+            <path d="M5 1 L12 3 L5 5 Z" fill="#e88a2a"/>
+            <circle cx="-1.5" cy="1" r="1" fill="#1a0d04"/>
+            <path d="M-8 10 L-14 16 L-7 16 Z" fill="#8a5a1e"/>
+          </g>
+        </g>
+        <!-- pine tree on the left wall -->
+        <rect x="-146" y="196" width="12" height="18" fill="#5a3216"/>
+        <path d="M-140 120 L-160 170 L-120 170 Z" fill="#2f6b3a" stroke="#1c3f22" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M-140 150 L-162 206 L-118 206 Z" fill="#2f6b3a" stroke="#1c3f22" stroke-width="2" stroke-linejoin="round"/>
+        <!-- flowers on the right wall -->
+        <path d="M122 220 Q132 206 142 216 Q132 226 122 220 Z" fill="#4f8a3f"/>
+        <circle cx="132" cy="212" r="5" fill="#d9557a"/>
+        <circle cx="148" cy="226" r="5" fill="#e8c04a"/>
+        <circle cx="126" cy="232" r="4" fill="#d9557a"/>
+        <!-- shelf -->
+        <rect x="-180" y="268" width="360" height="14" rx="3" fill="#5a3216" stroke="#2a1608" stroke-width="3"/>
+        <!-- chains and pinecone weights -->
+        <path d="M-110 282 V346 M110 282 V346" stroke="#b8b8b0" stroke-width="2" stroke-dasharray="4 3"/>
+        <rect x="-120" y="346" width="20" height="64" rx="9" fill="#6b3a1a" stroke="#3a2110" stroke-width="2"/>
+        <rect x="100" y="346" width="20" height="64" rx="9" fill="#6b3a1a" stroke="#3a2110" stroke-width="2"/>
+      </svg>
+      <svg id="clock" class="hidden" viewBox="-200 -200 400 400" role="img" aria-label="Analog clock">
+        <defs>
+          <radialGradient id="dial" cx="50%" cy="40%" r="70%"><stop offset="0" stop-color="#0d1b2a"/><stop offset="1" stop-color="#030609"/></radialGradient>
+          <linearGradient id="bezel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8d8a80"/><stop offset=".5" stop-color="#2a2a28"/><stop offset="1" stop-color="#9b988c"/></linearGradient>
+        </defs>
+        <circle r="196" fill="url(#bezel)"/>
+        <circle r="182" fill="#0a0a09"/>
+        <circle r="176" fill="url(#dial)"/>
+        <g id="ticks"></g>
+        <g id="nums" font-family="Georgia,serif" font-size="30" fill="#d9d4c3" text-anchor="middle" dominant-baseline="central"></g>
+        <g id="dateWin">
+          <rect x="-46" y="46" width="92" height="40" rx="6" fill="#02060a" stroke="var(--accent)" stroke-width="1.5"/>
+          <text id="dayTxt" x="0" y="72" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="21" fill="var(--lume)"></text>
+          <text id="monTxt" x="0" y="101" text-anchor="middle" font-size="11" letter-spacing="3" fill="#7f8a92"></text>
+        </g>
+        <g id="hourH"><path d="M-7 12 L-7 -4 L0 -92 L7 -4 L7 12 Z" fill="#e9e4d2" stroke="#8d8a80" stroke-width="1"/><path d="M-3.5 -10 L0 -82 L3.5 -10 Z" fill="var(--lume)"/></g>
+        <g id="minH"><path d="M-5.5 14 L-5.5 -4 L0 -142 L5.5 -4 L5.5 14 Z" fill="#e9e4d2" stroke="#8d8a80" stroke-width="1"/><path d="M-2.5 -10 L0 -130 L2.5 -10 Z" fill="var(--lume)"/></g>
+        <g id="secH"><line x1="0" y1="26" x2="0" y2="-150" stroke="var(--accent)" stroke-width="2"/><circle cx="0" cy="-118" r="5" fill="var(--accent)"/></g>
+        <circle r="9" fill="var(--accent)"/><circle r="3.5" fill="#0a0a09"/>
+      </svg>
+    </div>
+  </div>
+
+  <div id="bottom">
+    <div id="ticker" class="hidden"><span id="tickerText"></span></div>
+    <div id="speed" class="hidden">SPEED <span id="spdVal">n/a</span></div>
+    <div id="footerOut"></div>
+    <div id="status"></div>
+  </div>
+</div>
+
+<div id="start">
+  <p>Keeps the screen awake while this page is open. Tap the screen to let it sleep.</p>
+  <button id="go" type="button">START</button>
+</div>
+
+<div class="panel-wrap" id="panelWrap" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+  <div class="panel">
+    <h2 id="panelTitle">Settings</h2>
+
+    <fieldset>
+      <legend>Display</legend>
+      <div class="row"><label for="fStyle">Clock style</label>
+        <select id="fStyle"><option value="analog">Analog</option><option value="cuckoo">Cuckoo chalet</option><option value="digital">Digital</option></select></div>
+      <div class="row"><label for="fColor">Accent color</label>
+        <select id="fColor"><option value="gold">Gold</option><option value="green">Green</option><option value="red">Red</option><option value="cyan">Cyan</option><option value="white">White</option></select></div>
+      <div class="row inline"><span>Cuckoo bird preview</span><button type="button" class="small" id="btnBird">Pop the bird</button></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Text</legend>
+      <div class="row"><label for="fTitle">Title (top of screen)</label><input type="text" id="fTitle" maxlength="60"></div>
+      <div class="row"><label for="fFooter">Footnote (bottom)</label><input type="text" id="fFooter" maxlength="120"></div>
+      <div class="row"><label for="fScroll">Scrolling text (blank turns it off)</label><input type="text" id="fScroll" maxlength="200"></div>
+      <div class="row"><label for="fRelease">Message while screen is awake</label><input type="text" id="fRelease" maxlength="60"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Years counter</legend>
+      <div class="row"><label for="fCounter">Show</label>
+        <select id="fCounter"><option value="none">No counter</option><option value="up">Count up from a date</option><option value="down">Count down to a date</option><option value="both">Both</option></select></div>
+      <div class="row"><label for="fUpLbl">Count-up label</label><input type="text" id="fUpLbl" maxlength="40"></div>
+      <div class="row"><label for="fUpDate">Count-up start date</label><input type="date" id="fUpDate"></div>
+      <div class="row"><label for="fDownLbl">Count-down label</label><input type="text" id="fDownLbl" maxlength="40"></div>
+      <div class="row"><label for="fDownDate">Count-down target date</label><input type="date" id="fDownDate"></div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Extras</legend>
+      <div class="row inline"><label for="fSpeed">Speed readout (uses phone location)</label><input type="checkbox" id="fSpeed"></div>
+      <p class="note">Off by default. Shows n/a if location is blocked or unavailable.</p>
+    </fieldset>
+
+    <div class="actions">
+      <button id="btnExample" type="button">Reset to example</button>
+      <button id="btnCancel" type="button">Cancel</button>
+      <button id="btnSave" type="button" class="primary">Save</button>
+    </div>
+    <p class="note" id="saveNote"></p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var KEY = "screenWakeClock.v3";
+  var NS = "http://www.w3.org/2000/svg";
+  var COLORS = { gold: "#c9a24b", green: "#39ff14", red: "#ff3b3b", cyan: "#3de0ff", white: "#f2f2f2" };
+
+  // Neutral defaults for a first visit. Nothing personal.
+  var DEFAULTS = {
+    style: "analog", color: "gold",
+    title: "Screen Wake Clock",
+    footer: "Tap the screen to release",
+    scroll: "", release: "SCREEN STAYING AWAKE\nTAP TO RELEASE",
+    counter: "none",
+    upLabel: "Years since start", upDate: "",
+    downLabel: "Years to go", downDate: "",
+    speed: false
+  };
+  // Example content shown on a first visit so the page looks finished.
+  var EXAMPLE = {
+    style: "analog", color: "gold",
+    title: "Example Clock",
+    footer: "Example footnote. Change this in settings.",
+    scroll: "Example scrolling message. Leave blank to turn it off.",
+    release: "SCREEN STAYING AWAKE\nTAP TO RELEASE",
+    counter: "up",
+    upLabel: "Years since start", upDate: "2010-01-01",
+    downLabel: "Years to go", downDate: "",
+    speed: false
+  };
+
+  var $ = function (id) { return document.getElementById(id); };
+  var cfg = load();
+  var lock = null, active = false, geoWatch = null, speedMph = null;
+  var lastCuckooHour = null;
+
+  function merge(base, extra) {
+    var out = {}, k;
+    for (k in base) out[k] = base[k];
+    if (extra) for (k in extra) if (k in base) out[k] = extra[k];
+    return out;
+  }
+  function load() {
+    try { var raw = localStorage.getItem(KEY); if (raw) return merge(DEFAULTS, JSON.parse(raw)); }
+    catch (e) {}
+    return merge(DEFAULTS, EXAMPLE);
+  }
+  function save(c) {
+    try { localStorage.setItem(KEY, JSON.stringify(c)); return true; } catch (e) { return false; }
+  }
+
+  function buildDial() {
+    var T = $("ticks"), N = $("nums");
+    for (var i = 0; i < 60; i++) {
+      var big = i % 5 === 0, l = document.createElementNS(NS, "line");
+      l.setAttribute("x1", 0); l.setAttribute("x2", 0);
+      l.setAttribute("y1", -170); l.setAttribute("y2", big ? -152 : -161);
+      l.setAttribute("stroke", big ? COLORS.white : "#8d8a80");
+      l.setAttribute("stroke-width", big ? 4 : 1.2);
+      l.setAttribute("transform", "rotate(" + (i * 6) + ")");
+      T.appendChild(l);
+    }
+    [12, 3, 6, 9].forEach(function (n) {
+      var a = (n % 12) * 30 * Math.PI / 180, t = document.createElementNS(NS, "text");
+      t.setAttribute("x", (Math.sin(a) * 128).toFixed(1));
+      t.setAttribute("y", (-Math.cos(a) * 128).toFixed(1));
+      t.textContent = String(n);
+      N.appendChild(t);
+    });
+  }
+
+  function applyText() {
+    $("titleOut").textContent = cfg.title;
+    $("footerOut").textContent = active ? cfg.release : cfg.footer;
+    $("tickerText").textContent = cfg.scroll;
+    $("ticker").classList.toggle("hidden", !cfg.scroll);
+    $("speed").classList.toggle("hidden", !cfg.speed);
+    var c = COLORS[cfg.color] || COLORS.gold;
+    document.documentElement.style.setProperty("--accent", c);
+    document.documentElement.style.setProperty("--lume", cfg.color === "white" ? "#cfe9d8" : c);
+  }
+
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function parseDate(s) {
+    if (!s) return null;
+    var p = s.split("-");
+    if (p.length !== 3) return null;
+    return new Date(+p[0], +p[1] - 1, +p[2]).getTime();
+  }
+  function yearsBetween(a, b) { return (b - a) / (365.25 * 864e5); }
+
+  var hourH = $("hourH"), minH = $("minH"), secH = $("secH");
+  var lastDate = "";
+
+  function popBird() {
+    var bird = $("bird");
+    bird.classList.remove("pop");
+    void bird.getBoundingClientRect();
+    bird.classList.add("pop");
+  }
+
+  function frame() {
+    var now = new Date();
+    var style = cfg.style;
+    var digital = style === "digital";
+    var cuckoo = style === "cuckoo";
+    $("digital").classList.toggle("hidden", !digital);
+    $("clock").classList.toggle("hidden", digital);
+    $("chalet").classList.toggle("hidden", !cuckoo);
+    $("faceWrap").classList.toggle("cuckoo", cuckoo);
+    $("faceWrap").classList.toggle("hidden", digital);
+
+    if (!digital) {
+      var s = now.getSeconds() + now.getMilliseconds() / 1000;
+      var m = now.getMinutes() + s / 60;
+      var h = (now.getHours() % 12) + m / 60;
+      secH.setAttribute("transform", "rotate(" + (s * 6) + ")");
+      minH.setAttribute("transform", "rotate(" + (m * 6) + ")");
+      hourH.setAttribute("transform", "rotate(" + (h * 30) + ")");
+      var d = now.toLocaleDateString("en-US", { weekday: "short" }).toUpperCase();
+      var dd = String(now.getDate());
+      var mon = now.toLocaleDateString("en-US", { month: "long" }).toUpperCase();
+      var key = d + dd + mon;
+      if (key !== lastDate) { $("dayTxt").textContent = d + " " + dd; $("monTxt").textContent = mon; lastDate = key; }
+    } else {
+      $("digital").textContent = pad(now.getHours()) + ":" + pad(now.getMinutes()) + ":" + pad(now.getSeconds());
+    }
+
+    // Cuckoo: pop once at the top of each hour.
+    if (cuckoo) {
+      var hourKey = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate() + "-" + now.getHours();
+      if (now.getMinutes() === 0 && now.getSeconds() < 5 && hourKey !== lastCuckooHour) {
+        lastCuckooHour = hourKey;
+        popBird();
+      }
+    }
+
+    var upStart = parseDate(cfg.upDate), downTarget = parseDate(cfg.downDate);
+    var showUp = (cfg.counter === "up" || cfg.counter === "both") && upStart !== null;
+    var showDown = (cfg.counter === "down" || cfg.counter === "both") && downTarget !== null;
+    $("cUp").classList.toggle("hidden", !showUp);
+    $("cDown").classList.toggle("hidden", !showDown);
+    if (showUp) {
+      $("cUpNum").textContent = Math.max(0, yearsBetween(upStart, now.getTime())).toFixed(1);
+      $("cUpLbl").textContent = cfg.upLabel;
+    }
+    if (showDown) {
+      $("cDownNum").textContent = Math.max(0, yearsBetween(now.getTime(), downTarget)).toFixed(1);
+      $("cDownLbl").textContent = cfg.downLabel;
+    }
+
+    $("spdVal").textContent = (cfg.speed && speedMph !== null) ? Math.round(speedMph) + " MPH" : "n/a";
+    requestAnimationFrame(frame);
+  }
+
+  async function engage() {
+    var ok = false;
+    try {
+      if ("wakeLock" in navigator) {
+        lock = await navigator.wakeLock.request("screen");
+        lock.addEventListener("release", function () { lock = null; });
+        ok = true;
+      }
+    } catch (e) { ok = false; }
+    active = true;
+    $("start").classList.add("hidden");
+    $("status").textContent = ok ? "" : "Screen wake isn't allowed on this device. Set the screen to stay on in its settings.";
+    $("footerOut").textContent = ok ? cfg.release : cfg.footer;
+    if (cfg.speed) startSpeed();
+  }
+
+  function release() {
+    try { if (lock) lock.release(); } catch (e) {}
+    lock = null;
+    active = false;
+    stopSpeed();
+    $("status").textContent = "";
+    $("footerOut").textContent = cfg.footer;
+    $("start").classList.remove("hidden");
+  }
+
+  function startSpeed() {
+    if (!("geolocation" in navigator) || geoWatch !== null) return;
+    try {
+      geoWatch = navigator.geolocation.watchPosition(function (pos) {
+        var mps = pos.coords.speed;
+        speedMph = (typeof mps === "number" && !isNaN(mps)) ? mps * 2.23694 : null;
+      }, function () { speedMph = null; }, { enableHighAccuracy: true });
+    } catch (e) { geoWatch = null; }
+  }
+  function stopSpeed() {
+    try { if (geoWatch !== null) navigator.geolocation.clearWatch(geoWatch); } catch (e) {}
+    geoWatch = null;
+    speedMph = null;
+  }
+
+  $("go").addEventListener("click", function (e) { e.stopPropagation(); engage(); });
+  $("stage").addEventListener("click", function () { if (active) release(); });
+  document.addEventListener("visibilitychange", function () {
+    if (active && document.visibilityState === "visible" && !lock) engage();
+  });
+
+  // Settings
+  function openPanel() {
+    $("fStyle").value = cfg.style;
+    $("fColor").value = cfg.color;
+    $("fTitle").value = cfg.title;
+    $("fFooter").value = cfg.footer;
+    $("fScroll").value = cfg.scroll;
+    $("fRelease").value = cfg.release;
+    $("fCounter").value = cfg.counter;
+    $("fUpLbl").value = cfg.upLabel;
+    $("fUpDate").value = cfg.upDate;
+    $("fDownLbl").value = cfg.downLabel;
+    $("fDownDate").value = cfg.downDate;
+    $("fSpeed").checked = !!cfg.speed;
+    $("saveNote").textContent = "";
+    $("panelWrap").classList.add("open");
+    $("menuBtn").setAttribute("aria-expanded", "true");
+  }
+  function closePanel() {
+    $("panelWrap").classList.remove("open");
+    $("menuBtn").setAttribute("aria-expanded", "false");
+  }
+  $("menuBtn").addEventListener("click", function (e) { e.stopPropagation(); openPanel(); });
+  $("btnCancel").addEventListener("click", closePanel);
+  $("panelWrap").addEventListener("click", function (e) { if (e.target === $("panelWrap")) closePanel(); });
+  $("btnExample").addEventListener("click", function () { cfg = merge(DEFAULTS, EXAMPLE); openPanel(); });
+  $("btnBird").addEventListener("click", function () { popBird(); });
+  $("btnSave").addEventListener("click", function () {
+    cfg = merge(DEFAULTS, {
+      style: $("fStyle").value,
+      color: $("fColor").value,
+      title: $("fTitle").value.trim() || DEFAULTS.title,
+      footer: $("fFooter").value.trim(),
+      scroll: $("fScroll").value.trim(),
+      release: $("fRelease").value.trim() || DEFAULTS.release,
+      counter: $("fCounter").value,
+      upLabel: $("fUpLbl").value.trim() || DEFAULTS.upLabel,
+      upDate: $("fUpDate").value,
+      downLabel: $("fDownLbl").value.trim() || DEFAULTS.downLabel,
+      downDate: $("fDownDate").value,
+      speed: $("fSpeed").checked
+    });
+    var ok = save(cfg);
+    applyText();
+    if (!cfg.speed) stopSpeed(); else if (active) startSpeed();
+    $("saveNote").textContent = ok ? "Saved in this browser." : "Applied for this visit. Saving isn't available in this browser.";
+    closePanel();
+  });
+
+  buildDial();
+  applyText();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
